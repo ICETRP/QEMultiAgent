@@ -39,6 +39,15 @@ Note: the old `github` provider (GitHub Models API) was retired by GitHub on 202
 ### Switching LLM
 Set `LLM_PROVIDER` in `.env` to `github`, `openai`, `azure`, `anthropic` or `ollama` (plus that provider's key; `LLM_MODEL` optional). No code changes.
 
+## Deploy on Render
+1. Push this folder to a **private** GitHub repo.
+2. Render Dashboard → **New → Blueprint** → select the repo (uses `render.yaml`: Docker, Singapore region, Starter plan, 1 GB disk at `/var/data`).
+3. When asked, paste `COPILOT_GITHUB_TOKEN` (fine-grained PAT with **Copilot Requests**).
+4. After deploy: service → **Environment** → copy the generated `APP_PASSWORD`. Log in as `admin` with that password.
+- Data (stories, runs, screenshots, decks) lives on the disk and survives redeploys.
+- If generation or runs get killed for memory, change `plan: starter` to `standard` (2 GB).
+- The login is mandatory when hosted: the app runs editable test scripts on the server.
+
 ## Layout
 ```
 app/
