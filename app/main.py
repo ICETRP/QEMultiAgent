@@ -89,6 +89,31 @@ def health():
     return {"ok": True}
 
 
+# Files that make up the installable package (never .env, data/, .venv/ or caches).
+PACKAGE_FILES = ["setup.bat", "run.bat", "OFFICE-SETUP.md", "README.md", ".env.example", "requirements.txt",
+                 "Dockerfile", "render.yaml", ".dockerignore", ".gitignore", ".gitattributes"]
+PACKAGE_DIRS = ["app", "samples"]
+
+
+@app.get("/api/download/app.zip")
+def download_app():
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in PACKAGE_FILES:
+            p = config.BASE_DIR / name
+            if p.is_file():
+                z.write(p, f"QEAgent/{name}")
+        for d in PACKAGE_DIRS:
+            for p in sorted((config.BASE_DIR / d).rglob("*")):
+                if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc":
+                    z.write(p, f"QEAgent/{p.relative_to(config.BASE_DIR).as_posix()}")
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="application/zip",
+                             headers={"Content-Disposition": 'attachment; filename="QEAgent-office.zip"'})
+
+
 @app.get("/api/config")
 def get_config():
     return {"provider": config.LLM_PROVIDER, "model": llm.current_model() or "default"}

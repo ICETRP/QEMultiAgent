@@ -15,6 +15,8 @@ RUN pip install --break-system-packages -r requirements.txt "playwright==1.65.2"
 
 COPY app ./app
 COPY samples ./samples
+# shipped in the "Download app (.zip)" package from the home page
+COPY setup.bat run.bat OFFICE-SETUP.md README.md .env.example requirements.txt Dockerfile render.yaml .gitignore .gitattributes ./
 
 EXPOSE 10000
 # One worker: test runs are tracked in-process and SQLite lives on the attached disk.
