@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QE Agent</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --border: #e3e6eb;
+    --accent: #3b5bdb; --accent-soft: #edf1ff; --pass: #2b8a3e; --fail: #c92a2a; --skip: #9c6f19;
+    --code-bg: #0f1420; --code-fg: #dfe6f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151c; --panel: #1a1f29; --text: #e6e9ef; --muted: #98a2b3; --border: #2a3140;
+      --accent: #7c95ff; --accent-soft: #232b45; --pass: #51cf66; --fail: #ff6b6b; --skip: #fcc419;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 17px; margin: 0; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 53px); }
+  aside { border-right: 1px solid var(--border); background: var(--panel); padding: 16px; overflow-y: auto; }
+  main { padding: 20px 24px; overflow-x: hidden; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 8px; }
+  input, textarea, select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; }
+  textarea { resize: vertical; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  button { font: inherit; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .55; cursor: progress; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .story-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .story-item:hover { background: var(--bg); }
+  .story-item.active { background: var(--accent-soft); border-color: var(--accent); }
+  .story-item .k { font-size: 12px; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .step-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; margin-right: 6px; }
+  .muted { color: var(--muted); }
+  .pre { white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td[contenteditable] { outline: none; }
+  td[contenteditable]:focus { background: var(--accent-soft); }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
+  .code { width: 100%; min-height: 360px; font: 12.5px/1.5 Consolas, "Cascadia Code", monospace; background: var(--code-bg); color: var(--code-fg); border: 0; padding: 12px; border-radius: 8px; tab-size: 4; }
+  .log { max-height: 320px; overflow: auto; font: 12px/1.45 Consolas, monospace; background: var(--code-bg); color: var(--code-fg); padding: 10px; border-radius: 8px; white-space: pre-wrap; }
+  .passed { color: var(--pass); font-weight: 600; } .failed, .error { color: var(--fail); font-weight: 600; }
+  .skipped { color: var(--skip); font-weight: 600; } .running { color: var(--accent); font-weight: 600; }
+  .shots img { max-width: 320px; border: 1px solid var(--border); border-radius: 6px; margin: 4px 6px 0 0; }
+  .empty { text-align: center; padding: 80px 20px; color: var(--muted); }
+  #toast { position: fixed; bottom: 20px; right: 20px; max-width: 420px; padding: 10px 14px; border-radius: 8px; background: var(--fail); color: #fff; display: none; white-space: pre-wrap; }
+  details summary { cursor: pointer; color: var(--muted); }
+  .tabs { display: flex; gap: 4px; margin-left: 12px; }
+  .tabs button { border: 0; background: transparent; color: var(--muted); font-weight: 600; padding: 6px 12px; border-radius: 6px; }
+  .tabs button.active { background: var(--accent-soft); color: var(--accent); }
+  [hidden] { display: none !important; }
+  .deck-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  .drop { border: 2px dashed var(--border); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); transition: .15s; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .link { color: var(--accent); cursor: pointer; text-decoration: underline; display: inline; margin: 0; font-size: inherit; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .thumb { position: relative; width: 96px; height: 64px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb button { position: absolute; top: 2px; right: 2px; padding: 0 5px; font-size: 11px; line-height: 16px; }
+  .thumb span { position: absolute; left: 3px; bottom: 2px; font-size: 10px; background: rgba(0,0,0,.6); color: #fff; padding: 0 4px; border-radius: 3px; }
+  .grid3 { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 10px; }
+  .themes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .theme-chip { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; font-size: 13px; }
+  .theme-chip.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .sw { display: inline-flex; border-radius: 4px; overflow: hidden; }
+  .sw i { width: 12px; height: 18px; display: block; }
+  .outline { list-style: none; padding: 0; margin: 10px 0 0; max-height: 420px; overflow: auto; }
+  .outline li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .outline .n { color: var(--muted); width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
+  .deck-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .deck-item .t { cursor: pointer; }
+  @media (max-width: 1000px) { .deck-grid { grid-template-columns: 1fr; padding: 16px; } }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--border); } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>QE Agent</h1>
+  <nav class="tabs"><button data-view="testView" class="active">Test Agent</button><button data-view="deckView">Deck Studio</button></nav>
+  <span class="badge" id="llmBadge" style="margin-left:auto">LLM: …</span>
+</header>
+<div id="deckView" hidden>
+  <div class="deck-grid">
+    <section class="card">
+      <h2>Create a presentation</h2>
+      <p class="muted" style="margin-top:0">Use any mix: a topic, pasted text, pasted images, or an existing deck to redesign.</p>
+      <label>Topic</label>
+      <input id="dTopic" placeholder="e.g. Q4 test automation results for leadership">
+      <label>Content: paste notes, a report, an email, meeting minutes…</label>
+      <textarea id="dContent" rows="8" placeholder="Paste anything here. The agent keeps your facts and turns them into a story."></textarea>
+      <label>Images: paste with Ctrl+V, drag &amp; drop, or browse</label>
+      <div id="dropZone" class="drop">Paste or drop screenshots, photos or diagrams here, or <label for="dImages" class="link">browse</label>
+        <input type="file" id="dImages" accept="image/*" multiple hidden></div>
+      <div id="thumbs" class="thumbs"></div>
+      <label>Existing PowerPoint to redesign (.pptx, optional)</label>
+      <input type="file" id="dPptx" accept=".pptx">
+      <div class="grid3">
+        <div><label>Slides</label><input id="dCount" type="number" min="3" max="25" value="10"></div>
+        <div><label>Audience</label><input id="dAudience" placeholder="e.g. executives, QA team"></div>
+        <div><label>Tone</label><select id="dTone"><option value="">Professional</option><option>Executive &amp; concise</option><option>Persuasive</option><option>Educational</option><option>Friendly &amp; energetic</option><option>Technical deep-dive</option></select></div>
+      </div>
+      <label>Theme</label>
+      <div id="themePicker" class="themes"></div>
+      <div class="row" style="margin-top:16px"><button class="primary" id="genDeckBtn">Generate presentation</button>
+        <span class="muted" id="deckHint">Takes about a minute.</span></div>
+    </section>
+    <section>
+      <div class="card" id="deckResult"><div class="empty" style="padding:40px 10px">Your generated deck will appear here.</div></div>
+      <div class="card"><h2>Recent decks</h2><div id="deckList" class="muted">None yet.</div></div>
+    </section>
+  </div>
+</div>
+<div class="layout" id="testView">
+  <aside>
+    <h2>Stories</h2>
+    <label>Import Excel / CSV (Key, Summary, Description, Acceptance Criteria)</label>
+    <input type="file" id="fileInput" accept=".xlsx,.xlsm,.csv">
+    <details style="margin-top:12px">
+      <summary>Paste a user story</summary>
+      <label>Key</label><input id="nKey" placeholder="e.g. SHOP-101">
+      <label>Title</label><input id="nTitle" placeholder="As a user I want to…">
+      <label>Description</label><textarea id="nDesc" rows="3"></textarea>
+      <label>Acceptance criteria</label><textarea id="nAC" rows="4" placeholder="AC1: …&#10;AC2: …"></textarea>
+      <div class="row" style="margin-top:8px"><button class="primary" id="addBtn">Add story</button></div>
+    </details>
+    <h3>Backlog</h3>
+    <div id="storyList"></div>
+  </aside>
+  <main id="main"><div class="empty">Import or paste a user story to get started.</div></main>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let current = null, pollTimer = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: opts.body && !(opts.body instanceof FormData) ? {"Content-Type": "application/json"} : {}, ...opts });
+  const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
+  if (!res.ok) throw new Error(data?.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : res.statusText);
+  return data;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 7000); }
+async function busy(btn, label, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { return await fn(); } catch (e) { toast(e.message); } finally { btn.disabled = false; btn.textContent = old; }
+}
+
+async function loadConfig() {
+  const c = await api("/api/config");
+  $("#llmBadge").textContent = `LLM: ${c.provider} · ${c.model || "(no model)"}`;
+}
+async function loadStories() {
+  const list = await api("/api/stories");
+  $("#storyList").innerHTML = list.length ? list.map(s => `
+    <div class="story-item ${current?.id === s.id ? "active" : ""}" data-id="${s.id}">
+      <div class="k">${esc(s.key)} · ${esc(s.source)}</div><div>${esc(s.title)}</div>
+    </div>`).join("") : `<div class="muted">No stories yet.</div>`;
+  document.querySelectorAll(".story-item").forEach(el => el.onclick = () => openStory(el.dataset.id));
+}
+
+$("#fileInput").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  try { const added = await api("/api/stories/upload", { method: "POST", body: fd }); await loadStories(); if (added[0]) openStory(added[0].id); }
+  catch (err) { toast(err.message); }
+  e.target.value = "";
+};
+$("#addBtn").onclick = async () => {
+  if (!$("#nTitle").value.trim()) return toast("Title is required.");
+  const s = await api("/api/stories", { method: "POST", body: JSON.stringify({ key: $("#nKey").value, title: $("#nTitle").value, description: $("#nDesc").value, acceptance_criteria: $("#nAC").value }) });
+  ["#nKey","#nTitle","#nDesc","#nAC"].forEach(id => $(id).value = "");
+  await loadStories(); openStory(s.id);
+};
+
+async function openStory(id) {
+  clearInterval(pollTimer);
+  current = await api(`/api/stories/${id}`);
+  await loadStories();
+  render();
+}
+
+function render() {
+  const s = current, cases = s.testcases || [];
+  $("#main").innerHTML = `
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div><div class="muted">${esc(s.key)}</div><h2>${esc(s.title)}</h2></div>
+        <button id="delBtn">Delete</button>
+      </div>
+      ${s.description ? `<div class="pre">${esc(s.description)}</div>` : ""}
+      ${s.acceptance_criteria ? `<h3>Acceptance criteria</h3><div class="pre">${esc(s.acceptance_criteria)}</div>` : ""}
+      <label>Application base URL</label>
+      <input id="baseUrl" placeholder="https://your-app.example.com" value="${esc(s.base_url || "")}">
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2><span class="step-num">1</span>Test cases</h2>
+        <div class="row">
+          ${cases.length ? `<button id="saveCasesBtn">Save edits</button><a href="/api/stories/${s.id}/export.xlsx"><button>Export Excel</button></a>` : ""}
+          <button class="primary" id="genCasesBtn">${cases.length ? "Regenerate" : "Generate test cases"}</button>
+        </div>
+      </div>
+      ${cases.length ? `
+      <table id="casesTable"><thead><tr><th><input type="checkbox" id="allCases" checked></th><th>ID</th><th>Title</th><th>Type</th><th>Steps</th><th>Expected</th><th></th></tr></thead>
+      <tbody>${cases.map((c, i) => `<tr data-i="${i}">
+        <td><input type="checkbox" class="caseChk" value="${esc(c.id)}" checked></td>
+        <td>${esc(c.id)}<div class="muted">${esc(c.ac_ref || "")}</div></td>
+        <td contenteditable data-f="title">${esc(c.title)}</td>
+        <td><span class="tag">${esc(c.type)}</span><div class="muted">${esc(c.priority || "")}</div></td>
+        <td contenteditable data-f="steps" class="pre">${esc((c.steps || []).join("\n"))}</td>
+        <td contenteditable data-f="expected_result">${esc(c.expected_result)}</td>
+        <td><button class="rmCase" title="Remove">✕</button></td></tr>`).join("")}</tbody></table>
+      ${(s.coverage_gaps || []).length ? `<h3>Coverage gaps / ambiguities</h3><ul>${s.coverage_gaps.map(g => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}
+      ` : `<p class="muted">The agent designs positive, negative, edge and boundary cases mapped to each acceptance criterion.</p>`}
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2><span class="step-num">2</span>Automation script <span class="muted" style="font-weight:400">pytest + Playwright</span></h2>
+        <div class="row">
+          ${s.script ? `<button id="saveScriptBtn">Save script</button>` : ""}
+          <button class="primary" id="genScriptBtn" ${cases.length ? "" : "disabled"}>${s.script ? "Regenerate from selected" : "Generate script from selected"}</button>
+        </div>
+      </div>
+      ${s.script ? `<textarea class="code" id="scriptBox" spellcheck="false">${esc(s.script)}</textarea>`
+                 : `<p class="muted">The agent opens the base URL, reads the real page elements, and writes locators against them.</p>`}
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2><span class="step-num">3</span>Execute</h2>
+        <div class="row">
+          <label class="row" style="margin:0"><input type="checkbox" id="headed" style="width:auto"> headed (local only)</label>
+          <button class="primary" id="runBtn" ${s.script ? "" : "disabled"}>Run tests</button>
+        </div>
+      </div>
+      <div id="runView"></div>
+      ${(s.runs || []).length ? `<h3>History</h3><table><tbody>${s.runs.map(r => `<tr>
+        <td><a href="#" class="runLink" data-id="${r.id}">${r.id}</a></td>
+        <td class="${r.status}">${r.status}</td>
+        <td>${r.summary ? `${r.summary.passed}/${r.summary.total} passed` : ""}</td>
+        <td class="muted">${esc(r.started_at)}</td></tr>`).join("")}</tbody></table>` : ""}
+    </div>`;
+
+  $("#delBtn").onclick = async () => { if (!confirm("Delete this story and its runs?")) return; await api(`/api/stories/${s.id}`, { method: "DELETE" }); current = null; $("#main").innerHTML = `<div class="empty">Story deleted.</div>`; loadStories(); };
+  $("#baseUrl").onchange = e => current.base_url = e.target.value.trim();
+  $("#genCasesBtn").onclick = e => busy(e.target, "Thinking…", async () => {
+    current = { ...current, ...(await api(`/api/stories/${s.id}/testcases`, { method: "POST", body: JSON.stringify({ base_url: baseUrl() }) })) }; render();
+  });
+  if (cases.length) {
+    $("#allCases").onchange = e => document.querySelectorAll(".caseChk").forEach(c => c.checked = e.target.checked);
+    document.querySelectorAll(".rmCase").forEach(b => b.onclick = () => { b.closest("tr").remove(); });
+    $("#saveCasesBtn").onclick = e => busy(e.target, "Saving…", async () => { current = { ...current, ...(await api(`/api/stories/${s.id}/testcases`, { method: "PUT", body: JSON.stringify({ test_cases: collectCases() }) })) }; render(); });
+  }
+  $("#genScriptBtn").onclick = e => busy(e.target, "Inspecting page & writing…", async () => {
+    if (!baseUrl()) { focusBaseUrl(); throw new Error("Enter the application base URL (top card) first, e.g. https://www.saucedemo.com"); }
+    await api(`/api/stories/${s.id}/testcases`, { method: "PUT", body: JSON.stringify({ test_cases: collectCases() }) });
+    const ids = [...document.querySelectorAll(".caseChk:checked")].map(c => c.value);
+    current = { ...current, ...(await api(`/api/stories/${s.id}/script`, { method: "POST", body: JSON.stringify({ base_url: baseUrl(), testcase_ids: ids }) })) }; render();
+  });
+  if (s.script) $("#saveScriptBtn").onclick = e => busy(e.target, "Saving…", saveScript);
+  $("#runBtn").onclick = e => busy(e.target, "Starting…", async () => {
+    if (s.script) await saveScript();
+    const run = await api(`/api/stories/${s.id}/runs`, { method: "POST", body: JSON.stringify({ base_url: baseUrl(), headed: $("#headed").checked }) });
+    watchRun(run.id);
+  });
+  document.querySelectorAll(".runLink").forEach(a => a.onclick = ev => { ev.preventDefault(); watchRun(a.dataset.id); });
+}
+
+const baseUrl = () => ($("#baseUrl")?.value || "").trim();
+function focusBaseUrl() {
+  const el = $("#baseUrl"); if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.focus(); el.style.outline = "2px solid var(--fail)";
+  el.addEventListener("input", () => el.style.outline = "", { once: true });
+}
+function collectCases() {
+  return [...document.querySelectorAll("#casesTable tbody tr")].map(tr => {
+    const c = { ...current.testcases[+tr.dataset.i] };
+    tr.querySelectorAll("[data-f]").forEach(td => {
+      c[td.dataset.f] = td.dataset.f === "steps" ? td.innerText.split("\n").map(x => x.trim()).filter(Boolean) : td.innerText.trim();
+    });
+    return c;
+  });
+}
+async function saveScript() {
+  const box = $("#scriptBox"); if (!box) return;
+  current = { ...current, ...(await api(`/api/stories/${current.id}/script`, { method: "PUT", body: JSON.stringify({ script: box.value }) })) };
+}
+
+function watchRun(id) {
+  clearInterval(pollTimer);
+  const tick = async () => {
+    const r = await api(`/api/runs/${id}`);
+    renderRun(r);
+    if (r.status !== "running") { clearInterval(pollTimer); const fresh = await api(`/api/stories/${current.id}`); current.runs = fresh.runs; }
+  };
+  tick(); pollTimer = setInterval(tick, 2000);
+}
+
+function renderRun(r) {
+  const sm = r.summary;
+  const anyFail = sm && (sm.failed || sm.errors) || r.status === "error";
+  $("#runView").innerHTML = `
+    <div class="row" style="margin:6px 0 10px">
+      <b>Run ${r.id}</b> <span class="${r.status}">${r.status === "running" ? "running…" : r.status}</span>
+      ${sm ? `<span class="muted">${sm.passed} passed · ${sm.failed} failed · ${sm.errors} errors · ${sm.skipped} skipped</span>` : ""}
+      ${r.status !== "running" && anyFail ? `<button class="primary" id="healBtn">AI: analyze & fix failures</button>` : ""}
+    </div>
+    ${sm?.tests?.length ? `<table><thead><tr><th>Test</th><th>Result</th><th>Time</th><th>Details</th></tr></thead><tbody>
+      ${sm.tests.map(t => `<tr><td>${esc(t.name)}</td><td class="${t.outcome}">${t.outcome}</td><td>${t.time.toFixed(1)}s</td>
+        <td>${t.message ? `<details><summary>${esc(t.message.split("\n")[0].slice(0, 120))}</summary><div class="log">${esc(t.message)}</div></details>` : ""}
+        <div class="shots">${t.screenshots.map(p => `<a href="/artifacts/${p}" target="_blank"><img src="/artifacts/${p}" alt="failure screenshot"></a>`).join("")}</div></td></tr>`).join("")}
+    </tbody></table>` : ""}
+    ${r.analysis ? `<h3>AI analysis</h3><div class="pre">${esc(r.analysis)}</div>` : ""}
+    ${r.output ? `<details style="margin-top:10px"><summary>Console output</summary><div class="log">${esc(r.output)}</div></details>` : ""}`;
+  const hb = $("#healBtn");
+  if (hb) hb.onclick = () => busy(hb, "Analyzing…", async () => {
+    const res = await api(`/api/runs/${r.id}/heal`, { method: "POST" });
+    current.script = res.script; const box = $("#scriptBox"); if (box) box.value = res.script;
+    renderRun({ ...r, analysis: res.analysis });
+    toast("Script updated with fixes. Review it in step 2, then run again.");
+    $("#toast").style.background = "var(--pass)"; setTimeout(() => $("#toast").style.background = "", 7000);
+  });
+}
+
+// ================= Deck Studio =================
+let themes = [], deckTheme = "auto", deckImages = [];
+const swatch = t => `<span class="sw"><i style="background:#${t.dark}"></i><i style="background:#${t.primary}"></i><i style="background:#${t.accent}"></i><i style="background:#${t.tint}"></i></span>`;
+
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+  ["testView", "deckView"].forEach(v => $("#" + v).hidden = v !== b.dataset.view);
+  if (b.dataset.view === "deckView") loadDecks();
+});
+
+async function loadThemes() {
+  themes = await api("/api/themes");
+  $("#themePicker").innerHTML = `<button class="theme-chip active" data-k="auto">✨ Auto (fits the topic)</button>` +
+    themes.map(t => `<button class="theme-chip" data-k="${t.key}">${swatch(t)}${esc(t.label)}</button>`).join("");
+  document.querySelectorAll("#themePicker .theme-chip").forEach(c => c.onclick = () => {
+    deckTheme = c.dataset.k;
+    document.querySelectorAll("#themePicker .theme-chip").forEach(x => x.classList.toggle("active", x === c));
+  });
+}
+
+function addImages(files) {
+  for (const f of files) if (f.type.startsWith("image/") && deckImages.length < 12) deckImages.push(f);
+  renderThumbs();
+}
+function renderThumbs() {
+  $("#thumbs").innerHTML = deckImages.map((f, i) => `<div class="thumb"><img src="${URL.createObjectURL(f)}" alt="image ${i}"><span>#${i}</span><button data-i="${i}" title="Remove">✕</button></div>`).join("");
+  document.querySelectorAll(".thumb button").forEach(b => b.onclick = () => { deckImages.splice(+b.dataset.i, 1); renderThumbs(); });
+}
+$("#dImages").onchange = e => { addImages(e.target.files); e.target.value = ""; };
+const dz = $("#dropZone");
+dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };
+dz.ondragleave = () => dz.classList.remove("over");
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove("over"); addImages(e.dataTransfer.files); };
+document.addEventListener("paste", e => {
+  if ($("#deckView").hidden) return;
+  const files = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); addImages(files); }
+});
+
+$("#genDeckBtn").onclick = e => busy(e.target, "Designing your deck…", async () => {
+  const fd = new FormData();
+  fd.append("topic", $("#dTopic").value); fd.append("content", $("#dContent").value);
+  fd.append("slide_count", $("#dCount").value || "10"); fd.append("audience", $("#dAudience").value);
+  fd.append("tone", $("#dTone").value); fd.append("theme", deckTheme);
+  deckImages.forEach((f, i) => fd.append("images", f, f.name || `pasted_${i}.png`));
+  if ($("#dPptx").files[0]) fd.append("pptx", $("#dPptx").files[0]);
+  $("#deckHint").textContent = "Reading your material and designing slides…";
+  try { renderDeck(await api("/api/decks", { method: "POST", body: fd })); loadDecks(); }
+  finally { $("#deckHint").textContent = "Takes about a minute."; }
+});
+
+function renderDeck(d) {
+  $("#deckResult").innerHTML = `
+    <div class="row" style="justify-content:space-between">
+      <div><div class="muted">${d.slides} slides · ${d.images} image${d.images === 1 ? "" : "s"}</div><h2 style="margin:2px 0 0">${esc(d.title)}</h2></div>
+      <a href="/api/decks/${d.id}/download"><button class="primary">⬇ Download .pptx</button></a>
+    </div>
+    <h3>Switch theme instantly</h3>
+    <div class="themes">${themes.map(t => `<button class="theme-chip ${t.key === d.theme ? "active" : ""}" data-k="${t.key}">${swatch(t)}${esc(t.label)}</button>`).join("")}</div>
+    <h3>Outline</h3>
+    <ol class="outline">${d.outline.map((s, i) => `<li><span class="n">${i + 1}</span><span class="tag">${esc(s.layout)}</span><span>${esc(s.title)}</span></li>`).join("")}</ol>`;
+  document.querySelectorAll("#deckResult .theme-chip").forEach(c => c.onclick = () => busy(c, "…", async () => {
+    renderDeck(await api(`/api/decks/${d.id}/theme/${c.dataset.k}`, { method: "POST" })); loadDecks();
+  }));
+}
+
+async function loadDecks() {
+  const list = await api("/api/decks");
+  $("#deckList").innerHTML = list.length ? list.map(d => `<div class="deck-item">
+      <div class="t" data-id="${d.id}"><b>${esc(d.title)}</b><div class="muted">${d.slides} slides · ${esc((themes.find(t => t.key === d.theme) || {}).label || d.theme)} · ${esc(d.created_at.slice(0, 16).replace("T", " "))}</div></div>
+      <div class="row"><a href="/api/decks/${d.id}/download"><button>⬇</button></a><button class="delDeck" data-id="${d.id}" title="Delete">✕</button></div></div>`).join("")
+    : `<span class="muted">None yet.</span>`;
+  document.querySelectorAll(".deck-item .t").forEach(el => el.onclick = async () => renderDeck(await api(`/api/decks/${el.dataset.id}`)));
+  document.querySelectorAll(".delDeck").forEach(b => b.onclick = async () => { if (confirm("Delete this deck?")) { await api(`/api/decks/${b.dataset.id}`, { method: "DELETE" }); loadDecks(); } });
+}
+
+loadThemes().catch(e => toast(e.message));
+loadConfig().catch(e => toast(e.message));
+loadStories();
+</script>
+</body>
+</html>

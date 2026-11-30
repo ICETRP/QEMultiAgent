@@ -1,0 +1,9 @@
+Key,Summary,Description,Acceptance Criteria
+SHOP-101,User login,"As a registered shopper I want to log in to Swag Labs (https://www.saucedemo.com) so that I can browse products. Test accounts: standard_user / secret_sauce, locked_out_user / secret_sauce.","AC1: Valid username and password takes the user to the Products (inventory) page.
+AC2: Wrong password shows an error 'Username and password do not match any user in this service'.
+AC3: A locked out user sees 'Sorry, this user has been locked out.'
+AC4: Empty username shows 'Username is required'."
+SHOP-102,Add product to cart,"As a logged-in shopper I want to add products to my cart so that I can buy them later. Login with standard_user / secret_sauce.","AC1: Clicking 'Add to cart' on a product changes the button to 'Remove'.
+AC2: The cart badge shows the number of items in the cart.
+AC3: Removing the item clears the cart badge.
+AC4: Items added appear on the Cart page."
