@@ -2,6 +2,8 @@
 instead of guessing them."""
 from playwright.sync_api import sync_playwright
 
+from . import config
+
 _EXTRACT_JS = """() => {
   const sel = 'a,button,input,select,textarea,label,h1,h2,h3,[role],[data-test],[data-testid]';
   const attrs = ['id','name','type','role','aria-label','placeholder','data-test','data-testid','href'];
@@ -23,7 +25,7 @@ _EXTRACT_JS = """() => {
 def snapshot(url: str, timeout_ms: int = 20000) -> dict:
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = p.chromium.launch(channel=config.BROWSER_CHANNEL or None)
             page = browser.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
             try:

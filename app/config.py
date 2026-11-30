@@ -23,3 +23,5 @@ LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "300"))
 
 RUN_TIMEOUT_SECONDS = int(os.getenv("RUN_TIMEOUT_SECONDS", "600"))
+# "msedge" or "chrome" = use the browser installed on the PC (no Chromium download, handy behind office firewalls)
+BROWSER_CHANNEL = os.getenv("BROWSER_CHANNEL", "").strip()

@@ -46,6 +46,8 @@ def _execute(run_id: str, script: str, base_url: str | None, headed: bool) -> No
     cmd = [sys.executable, "-m", "pytest", "test_script.py", "-p", "no:cacheprovider", "-v",
            f"--junitxml={junit.name}", "--browser", "chromium",
            "--screenshot", "only-on-failure", "--output", "artifacts"]
+    if config.BROWSER_CHANNEL:  # e.g. msedge: use the installed browser instead of Playwright's Chromium
+        cmd += ["--browser-channel", config.BROWSER_CHANNEL]
     if headed and (sys.platform != "linux" or os.getenv("DISPLAY")):  # servers have no screen: stay headless
         cmd.append("--headed")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
