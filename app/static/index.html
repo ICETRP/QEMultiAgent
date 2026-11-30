@@ -79,6 +79,8 @@
   .outline .n { color: var(--muted); width: 22px; text-align: right; font-variant-numeric: tabular-nums; }
   .deck-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .deck-item .t { cursor: pointer; }
+  .model-pick { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+  .model-pick select { width: auto; min-width: 190px; padding: 4px 8px; font-size: 13px; }
   @media (max-width: 1000px) { .deck-grid { grid-template-columns: 1fr; padding: 16px; } }
   @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--border); } main { padding: 16px; } }
 </style>
@@ -87,7 +89,10 @@
 <header>
   <h1>QE Agent</h1>
   <nav class="tabs"><button data-view="testView" class="active">Test Agent</button><button data-view="deckView">Deck Studio</button></nav>
-  <span class="badge" id="llmBadge" style="margin-left:auto">LLM: …</span>
+  <label class="model-pick" style="margin-left:auto" title="Which AI model the agent uses. Your choice is remembered in this browser.">
+    <span id="llmProvider">AI model</span>
+    <select id="modelSelect"><option value="">Loading…</option></select>
+  </label>
   <a href="/api/download/app.zip" title="Download the app to run it on another PC (see OFFICE-SETUP.md inside)"><button>⬇ Download app (.zip)</button></a>
 </header>
 <div id="deckView" hidden>
@@ -147,7 +152,9 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 let current = null, pollTimer = null;
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: opts.body && !(opts.body instanceof FormData) ? {"Content-Type": "application/json"} : {}, ...opts });
+  const headers = opts.body && !(opts.body instanceof FormData) ? {"Content-Type": "application/json"} : {};
+  if (chosenModel()) headers["X-LLM-Model"] = chosenModel();
+  const res = await fetch(path, { headers, ...opts });
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
   if (!res.ok) throw new Error(data?.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : res.statusText);
   return data;
@@ -158,9 +165,25 @@ async function busy(btn, label, fn) {
   try { return await fn(); } catch (e) { toast(e.message); } finally { btn.disabled = false; btn.textContent = old; }
 }
 
+const MODEL_KEY = "qeagent.model";
+function chosenModel() { try { return localStorage.getItem(MODEL_KEY) || ""; } catch { return ""; } }
 async function loadConfig() {
-  const c = await api("/api/config");
-  $("#llmBadge").textContent = `LLM: ${c.provider} · ${c.model || "(no model)"}`;
+  const sel = $("#modelSelect");
+  sel.onchange = () => { try { localStorage.setItem(MODEL_KEY, sel.value); } catch {} };
+  try {
+    const r = await api("/api/models");
+    $("#llmProvider").textContent = r.provider === "copilot" ? "Copilot model" : `${r.provider} model`;
+    if (!r.models.length) { sel.innerHTML = `<option value="">default</option>`; sel.disabled = true; return; }
+    const saved = chosenModel();
+    sel.innerHTML = r.models.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+    sel.value = r.models.some(m => m.id === saved) ? saved : (r.default && r.models.some(m => m.id === r.default) ? r.default : r.models[0].id);
+    sel.disabled = r.models.length < 2;
+    try { localStorage.setItem(MODEL_KEY, sel.value); } catch {}
+  } catch (e) {
+    sel.innerHTML = `<option value="">default (model list unavailable)</option>`;
+    sel.disabled = true;
+    try { localStorage.removeItem(MODEL_KEY); } catch {}
+  }
 }
 async function loadStories() {
   const list = await api("/api/stories");
@@ -392,7 +415,7 @@ $("#genDeckBtn").onclick = e => busy(e.target, "Designing your deck…", async (
 function renderDeck(d) {
   $("#deckResult").innerHTML = `
     <div class="row" style="justify-content:space-between">
-      <div><div class="muted">${d.slides} slides · ${d.images} image${d.images === 1 ? "" : "s"}</div><h2 style="margin:2px 0 0">${esc(d.title)}</h2></div>
+      <div><div class="muted">${d.slides} slides · ${d.images} image${d.images === 1 ? "" : "s"}${d.model ? ` · made with ${esc(d.model)}` : ""}</div><h2 style="margin:2px 0 0">${esc(d.title)}</h2></div>
       <a href="/api/decks/${d.id}/download"><button class="primary">⬇ Download .pptx</button></a>
     </div>
     <h3>Switch theme instantly</h3>

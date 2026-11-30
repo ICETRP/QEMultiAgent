@@ -36,6 +36,13 @@ async def basic_auth(request: Request, call_next):
             pass
     return Response("Login required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="QE Agent"'})
 
+
+@app.middleware("http")
+async def model_choice(request: Request, call_next):
+    """The model picked in the UI travels with each request, so every user can choose their own."""
+    llm.set_request_model(request.headers.get("x-llm-model"))
+    return await call_next(request)
+
 app.mount("/artifacts", StaticFiles(directory=config.RUNS_DIR), name="artifacts")
 app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
 
@@ -117,6 +124,15 @@ def download_app():
 @app.get("/api/config")
 def get_config():
     return {"provider": config.LLM_PROVIDER, "model": llm.current_model() or "default"}
+
+
+@app.get("/api/models")
+def list_models():
+    try:
+        models = llm.available_models()
+    except llm.LLMError as e:
+        raise HTTPException(502, str(e))
+    return {"provider": config.LLM_PROVIDER, "default": config.LLM_MODEL or "", "models": models}
 
 
 # ---- stories ----

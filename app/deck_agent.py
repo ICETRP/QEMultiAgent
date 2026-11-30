@@ -168,7 +168,7 @@ def generate(topic: str, content: str, slide_count: int, audience: str, tone: st
 
         (deck_dir / "outline.json").write_text(json.dumps(outline, indent=2), encoding="utf-8")
         meta = {"id": deck_id, "title": outline.get("title") or topic or "Untitled deck", "theme": chosen,
-                "slides": len(outline["slides"]), "images": len(saved),
+                "slides": len(outline["slides"]), "images": len(saved), "model": llm.current_model() or "default",
                 "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         _meta_path(deck_id).write_text(json.dumps(meta), encoding="utf-8")
         render(deck_id, chosen)

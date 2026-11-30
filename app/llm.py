@@ -1,8 +1,10 @@
 """Pluggable LLM layer. Every provider is reduced to one call: chat(system, user) -> str."""
 import base64
+import contextvars
 import json
 import os
 import re
+import time
 
 from . import config
 
@@ -20,8 +22,51 @@ class LLMError(RuntimeError):
     pass
 
 
+# Per-request model chosen in the UI (sent as the X-LLM-Model header); falls back to .env / provider default.
+_model_override: contextvars.ContextVar[str] = contextvars.ContextVar("llm_model_override", default="")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9._:/-]{1,80}$")
+
+
+def set_request_model(model: str | None) -> None:
+    _model_override.set(model.strip() if model and _MODEL_ID.match(model.strip()) else "")
+
+
 def current_model() -> str:
-    return config.LLM_MODEL or DEFAULT_MODELS.get(config.LLM_PROVIDER, "")
+    return _model_override.get() or config.LLM_MODEL or DEFAULT_MODELS.get(config.LLM_PROVIDER, "")
+
+
+_models_cache: tuple[float, list[dict]] = (0.0, [])
+
+
+def available_models() -> list[dict]:
+    """Models the user can pick. Copilot: live list from the subscription (cached 10 min)."""
+    global _models_cache
+    if config.LLM_PROVIDER != "copilot":
+        m = config.LLM_MODEL or DEFAULT_MODELS.get(config.LLM_PROVIDER, "")
+        return [{"id": m, "name": m or "default", "enabled": True}] if m else []
+    if time.time() - _models_cache[0] < 600 and _models_cache[1]:
+        return _models_cache[1]
+
+    import asyncio
+
+    from copilot import CopilotClient
+
+    async def run():
+        token = os.getenv("COPILOT_GITHUB_TOKEN", "").strip()
+        async with CopilotClient(mode="coding-agent", github={"token": token} if token else None) as client:
+            return await client.list_models()
+
+    try:
+        models = asyncio.run(run())
+    except Exception as e:
+        raise LLMError(f"Could not list Copilot models: {e}") from e
+    out = []
+    for m in models:
+        state = getattr(getattr(getattr(m, "policy", None), "state", None), "value", None)
+        out.append({"id": m.id, "name": m.name, "enabled": m.id == "auto" or state == "enabled"})
+    out.sort(key=lambda x: x["id"] != "auto")  # Auto first, then Copilot's own order
+    _models_cache = (time.time(), out)
+    return out
 
 
 def _require(var: str) -> str:
